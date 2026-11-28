@@ -21,13 +21,13 @@ Plugin nạp thẻ cho Minecraft server (Spigot/Paper), đang được phát tri
 Mục tiêu triển khai:
 
 - Mỗi máy chủ Minecraft có một website, backend và cơ sở dữ liệu riêng.
-- Plugin kết nối ra ngoài tới backend của chính server đó bằng token riêng.
+- Plugin kết nối tới backend riêng bằng token riêng; nhận giao dịch đã xác nhận và chạy lệnh thưởng trên luồng chính của Bukkit.
 - Website có trang nạp, lịch sử giao dịch, bảng xếp hạng và trang quản trị.
 - Thông tin nhà cung cấp thanh toán chỉ lưu ở backend, không đưa vào mã frontend.
 - Callback phải được xác thực; giao dịch phải có mã định danh duy nhất và chống cộng thưởng trùng.
 - Có hướng dẫn tự host cho VPS hoặc các nền tảng hỗ trợ ứng dụng backend.
 
-Xem [tài liệu kiến trúc NapThe 2.0](docs/NAPTHE-2.0-ARCHITECTURE.md).
+Xem [tài liệu kiến trúc NapThe 2.0](docs/NAPTHE-2.0-ARCHITECTURE.md) và [hướng dẫn backend](backend/README.md).
 
 ## Cài đặt bản plugin hiện tại
 
