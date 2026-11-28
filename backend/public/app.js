@@ -6,6 +6,7 @@ const period = document.querySelector("#period");
 const topupForm = document.querySelector("#topup-form");
 const topupResult = document.querySelector("#topup-result");
 const topupSubmit = document.querySelector("#topup-submit");
+let paymentsEnabled = false;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -22,7 +23,8 @@ async function loadServer() {
     serverName.textContent = data.name || "Minecraft Server";
     serverDescription.textContent = data.description || "Cổng thông tin của máy chủ Minecraft.";
     paymentNotice.textContent = data.notice || "Hãy kiểm tra trạng thái thanh toán với quản trị viên.";
-    topupSubmit.disabled = !data.payments?.enabled;
+    paymentsEnabled = Boolean(data.payments?.enabled);
+    topupSubmit.disabled = !paymentsEnabled;
     if (!data.payments?.enabled) topupResult.textContent = "Chủ server chưa cấu hình nhà cung cấp thanh toán.";
   } catch {
     serverName.textContent = "NapThe";
@@ -85,6 +87,6 @@ topupForm.addEventListener("submit", async (event) => {
   } catch (error) {
     topupResult.textContent = error.message || "Có lỗi xảy ra.";
   } finally {
-    topupSubmit.disabled = false;
+    topupSubmit.disabled = !paymentsEnabled;
   }
 });
