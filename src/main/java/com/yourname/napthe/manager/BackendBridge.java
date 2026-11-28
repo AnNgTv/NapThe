@@ -108,6 +108,23 @@ public final class BackendBridge {
             @Override
             public void run() {
                 try {
+                    boolean commandsSucceeded = true;
+                    for (String template : plugin.getConfig().getStringList("rewards")) {
+                        String command = template
+                                .replace("%player%", playerName)
+                                .replace("%amount_fixed%", String.valueOf(points))
+                                .replace("%value%", String.valueOf(creditedAmount));
+                        if (!Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)) {
+                            commandsSucceeded = false;
+                            plugin.getLogger().warning("Reward command returned false for transaction " + id);
+                        }
+                    }
+
+                    if (!commandsSucceeded) {
+                        inFlight.remove(id);
+                        return;
+                    }
+
                     Player player = Bukkit.getPlayerExact(playerName);
                     if (player != null) {
                         String message = plugin.getConfig().getString("messages.success",
@@ -115,14 +132,6 @@ public final class BackendBridge {
                                 .replace("%points%", String.valueOf(points))
                                 .replace("&", "§");
                         player.sendMessage(message);
-                    }
-
-                    for (String template : plugin.getConfig().getStringList("rewards")) {
-                        String command = template
-                                .replace("%player%", playerName)
-                                .replace("%amount_fixed%", String.valueOf(points))
-                                .replace("%value%", String.valueOf(creditedAmount));
-                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
                     }
 
                     Bukkit.getScheduler().runTaskAsynchronously(plugin, new Runnable() {
