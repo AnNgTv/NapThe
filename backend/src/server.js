@@ -140,18 +140,32 @@ app.get("/api/v1/plugin/rewards/pending", requirePlugin, async (_req, res, next)
 });
 
 app.post("/api/v1/plugin/rewards/:id/ack", requirePlugin, async (req, res, next) => {
+  const id = String(req.params.id || "");
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(id)) {
+    return res.status(400).json({ error: "invalid_reward_id" });
+  }
+
   try {
     const result = await pool.query(
       `UPDATE topups
           SET reward_delivered = TRUE
         WHERE id = $1 AND status = 'confirmed' AND reward_delivered = FALSE
         RETURNING id`,
-      [req.params.id]
+      [id]
     );
-    if (result.rowCount === 0) {
-      return res.status(409).json({ error: "not_pending_or_already_acknowledged" });
+    if (result.rowCount > 0) {
+      return res.json({ acknowledged: true, already_acknowledged: false, id });
     }
-    res.json({ acknowledged: true, id: result.rows[0].id });
+
+    const existing = await pool.query(
+      `SELECT id FROM topups
+        WHERE id = $1 AND status = 'confirmed' AND reward_delivered = TRUE`,
+      [id]
+    );
+    if (existing.rowCount > 0) {
+      return res.json({ acknowledged: true, already_acknowledged: true, id });
+    }
+    return res.status(404).json({ error: "reward_not_found_or_not_confirmed" });
   } catch (error) {
     next(error);
   }
