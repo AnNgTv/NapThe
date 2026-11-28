@@ -59,11 +59,11 @@ Admin-authenticated:
 2. Backend core: database migrations, server configuration, transaction state machine, plugin authentication and health checks.
 3. Website: responsive per-server top-up page, transaction status, history and leaderboard.
 4. Provider integration: implement only against current official provider documentation; verify callback signatures and idempotency.
-5. Plugin bridge: outbound polling/acknowledgement, safe main-thread reward execution, reconnect/backoff and token rotation.
+5. Plugin bridge: initial outbound polling/acknowledgement adapter is implemented; durable exactly-once reward delivery, lease/recovery design, reconnect/backoff tuning and token rotation remain.
 6. Admin and release: protected dashboard, deployment templates, tests, migration guide and release packaging.
 
 ## Current limitations
 
-The existing repository is a prototype. The old /submit handler returned a fake success response and the old callback handler rewarded players based on unverified query parameters. Both paths are disabled by the foundation branch. This does not make the existing direct in-game card flow production-certified; that flow still needs provider-protocol review, request encoding, timeout handling, transaction persistence and tests before production use.
+The existing repository is a prototype. The old /submit handler returned a fake success response and the old callback handler rewarded players based on unverified query parameters. Both paths are disabled. The plugin now has an initial asynchronous polling bridge: it receives confirmed reward rows and runs configured Bukkit commands on the main thread, then acknowledges them. Delivery is currently at-least-once, not exactly-once: a crash or failed acknowledgement after command execution can cause a retry. Use idempotent reward commands and do not connect real payments until durable duplicate protection is implemented.
 
-No production website payment flow is enabled by this milestone.
+No production website payment flow is enabled. Provider callback verification, transaction creation, admin authentication and player transaction history remain unfinished.
