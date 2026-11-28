@@ -37,3 +37,11 @@ footer { padding: 28px 0 36px; color: #737b87; text-align: center; font-size: 12
   .rank-row { grid-template-columns: 30px 1fr auto; gap: 8px; padding: 0 10px; }
   .rank-points { font-size: 12px; }
 }
+
+.topup-panel { margin-bottom: 18px; }
+.topup-form { display: grid; gap: 10px; max-width: 480px; }
+.topup-form label { color: #a3a9b3; font-size: 13px; }
+.topup-form input { width: 100%; min-height: 46px; padding: 0 13px; border: 1px solid #3b424d; border-radius: 9px; background: #111318; color: #f4f5f7; font: inherit; }
+.topup-form button { min-height: 46px; border: 0; border-radius: 9px; background: #b8f36b; color: #182016; font-weight: 800; cursor: pointer; }
+.topup-form button:disabled { opacity: .45; cursor: not-allowed; }
+.checkout-link { color: #b8f36b; font-weight: 750; }
