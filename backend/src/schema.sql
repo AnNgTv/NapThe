@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS topups (
     confirmed_at TIMESTAMPTZ
 );
 
+ALTER TABLE topups ADD COLUMN IF NOT EXISTS provider_reference VARCHAR(160);
+ALTER TABLE topups ADD COLUMN IF NOT EXISTS payment_url TEXT;
+
 CREATE INDEX IF NOT EXISTS idx_topups_leaderboard
     ON topups (status, confirmed_at DESC, player_name);
 
