@@ -22,6 +22,20 @@
       <div class="notice" id="payment-notice">Cổng thanh toán chưa được quản trị viên cấu hình.</div>
     </section>
 
+    <section class="panel topup-panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">TOP UP</p><h2>Nạp thẻ / thanh toán</h2></div>
+      </div>
+      <form id="topup-form" class="topup-form">
+        <label for="player-name">Tên nhân vật Minecraft</label>
+        <input id="player-name" name="player_name" autocomplete="off" maxlength="16" pattern="[A-Za-z0-9_]{1,16}" required placeholder="TenTrongGame">
+        <label for="topup-amount">Mệnh giá (VND)</label>
+        <input id="topup-amount" name="amount" type="number" min="1000" max="5000000" step="1000" required placeholder="50000">
+        <button id="topup-submit" type="submit">Tiếp tục thanh toán</button>
+        <p id="topup-result" class="muted" role="status">Cổng thanh toán tùy thuộc nhà cung cấp do chủ server cấu hình.</p>
+      </form>
+    </section>
+
     <section class="panel">
       <div class="section-heading">
         <div><p class="eyebrow">COMMUNITY</p><h2>Bảng xếp hạng nạp</h2></div>
