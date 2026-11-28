@@ -35,6 +35,8 @@ POST /api/v1/topups intentionally returns HTTP 503 until a payment provider adap
 - Keep .env private and out of Git.
 - Use HTTPS in production.
 - Give every server its own plugin token and database.
-- The Minecraft plugin bridge is not yet implemented in this milestone.
-- The pending reward/ack API is a contract draft; the plugin must persist processed reward IDs locally before this flow can be considered resilient to retries.
+- The Minecraft plugin bridge polls pending rewards asynchronously and dispatches configured Bukkit reward commands on the server main thread.
+- Configure `backend.enabled`, `backend.url` and the per-server `backend.token` in `plugins/NapThe/config.yml`. Use HTTPS outside localhost.
+- Polling is at-least-once: if commands run but the acknowledgement request fails or the server crashes, a reward may be offered again. Use idempotent reward commands or a points system that supports transaction IDs before enabling real payments.
+- Do not enable the bridge for real-money transactions until provider callback verification and durable duplicate protection have been completed.
 - Provider callback verification, transaction creation, admin authentication, player transaction history and deployment automation remain future milestones.
