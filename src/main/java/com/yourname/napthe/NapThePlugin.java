@@ -15,6 +15,7 @@ public class NapThePlugin extends JavaPlugin {
     private CardManager cardManager;
     private GuiManager guiManager;
     private WebManager webManager;
+    private com.yourname.napthe.manager.BackendBridge backendBridge;
 
     @Override
     public void onEnable() {
@@ -29,6 +30,8 @@ public class NapThePlugin extends JavaPlugin {
         this.guiManager = new GuiManager(this);
         this.webManager = new WebManager(this);
         this.webManager.start();
+        this.backendBridge = new com.yourname.napthe.manager.BackendBridge(this);
+        this.backendBridge.start();
         
         getCommand("napthe").setExecutor(new com.yourname.napthe.commands.NapTheCommand(this));
         getServer().getPluginManager().registerEvents(new GuiListener(this), this);
@@ -39,6 +42,7 @@ public class NapThePlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (webManager != null) webManager.stop();
+        if (backendBridge != null) backendBridge.stop();
     }
 
     public CardProvider getProvider() { return provider; }
