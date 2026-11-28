@@ -1,8 +1,8 @@
 name: NapThe
-version: 1.0
+version: 2.0.0-SNAPSHOT
 main: com.yourname.napthe.NapThePlugin
 author: AnNgTv
-description: Plugin nạp thẻ hỗ trợ Java 8+
+description: Plugin nạp thẻ, mục tiêu tương thích Spigot/Paper 1.8.8 trở lên
 
 commands:
   napthe:
