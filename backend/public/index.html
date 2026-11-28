@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111318">
+  <title>NapThe | Minecraft</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="NapThe trang chủ"><span class="brand-mark">N</span><span>NAPTHE</span></a>
+      <span class="server-state"><i></i> CỔNG SERVER</span>
+    </header>
+
+    <section class="hero">
+      <p class="eyebrow">MINECRAFT SERVER PORTAL</p>
+      <h1 id="server-name">Đang tải máy chủ...</h1>
+      <p id="server-description" class="muted">Cổng thông tin nạp và theo dõi giao dịch của máy chủ.</p>
+      <div class="notice" id="payment-notice">Cổng thanh toán chưa được quản trị viên cấu hình.</div>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">COMMUNITY</p><h2>Bảng xếp hạng nạp</h2></div>
+        <label class="period-label" for="period">Thời gian</label>
+        <select id="period">
+          <option value="all">Tất cả</option>
+          <option value="month">30 ngày</option>
+          <option value="week">7 ngày</option>
+          <option value="day">Hôm nay</option>
+        </select>
+      </div>
+      <div id="leaderboard" class="leaderboard"><p class="muted">Đang tải dữ liệu...</p></div>
+    </section>
+
+    <footer>NapThe 2.0 · Website tự host cho từng Minecraft server</footer>
+  </main>
+</body>
+</html>
