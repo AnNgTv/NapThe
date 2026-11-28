@@ -1,58 +1,50 @@
 # NapThe
 
-Plugin nạp thẻ cho Minecraft server (Spigot/Paper), đang được phát triển theo hướng **NapThe 2.0: mỗi server có website và backend riêng**.
+Plugin nạp tiền cho Minecraft server (Spigot/Paper), theo mô hình **NapThe 2.0: mỗi server có website, backend và database riêng**.
 
-> **Trạng thái:** Bản hiện tại vẫn là prototype. Website nhúng cũ chưa xử lý giao dịch thật. Không sử dụng endpoint web cũ để nhận thanh toán hoặc xác nhận nạp tiền.
+> **Trạng thái:** Nền tảng đang phát triển. Thanh toán chỉ hoạt động khi chủ server tự cài một provider adapter tương thích vào backend. Không có cổng thanh toán mặc định.
 
-## Tính năng hiện có
+## Mô hình nhà cung cấp thanh toán
 
-- Gửi thẻ qua API TheSieuToc từ luồng trong game.
-- GUI chọn loại thẻ bằng lệnh /napthe.
-- Tùy chỉnh lệnh thưởng và tin nhắn trong config.yml.
-- Biên dịch bằng Java 8 bytecode, lấy Spigot API 1.8.8 làm mốc tương thích thấp nhất dự kiến. Các bản Spigot/Paper mới hơn cần kiểm thử thực tế; không tuyên bố đã xác nhận mọi phiên bản.
+- Không khóa vào TheSieuToc hoặc một dịch vụ gạch thẻ cụ thể.
+- Chủ server tự chọn cổng gạch thẻ/thanh toán có API tạo giao dịch và callback máy chủ có thể xác minh.
+- Backend nạp adapter riêng do chủ server cài đặt, giữ API key/secret trong biến môi trường.
+- Website chỉ gửi tên nhân vật và mệnh giá, sau đó chuyển người chơi sang trang checkout HTTPS của nhà cung cấp.
+- Chỉ callback đã xác minh chữ ký mới có thể xác nhận giao dịch và đưa thưởng vào hàng đợi plugin.
+- Provider không có API/callback xác minh được sẽ cần adapter riêng được đánh giá bảo mật, hoặc không được hỗ trợ.
+
+## Tính năng nền tảng
+
+- Website có form nạp, bảng xếp hạng.
+- Backend Node.js + PostgreSQL.
+- Plugin kết nối backend bằng token riêng, nhận giao dịch đã xác nhận và chạy lệnh thưởng trên luồng chính Bukkit.
+- Quy đổi tiền thành điểm và tùy chỉnh lệnh thưởng.
+- Java 8 bytecode, mục tiêu Spigot/Paper 1.8.8 trở lên; chưa xác minh mọi phiên bản.
+
+## Cài đặt
+
+1. Tải plugin từ [Releases](https://github.com/AnNgTv/NapThe/releases).
+2. Đặt JAR vào thư mục `plugins`, khởi động server.
+3. Cài backend trong thư mục `backend` theo [hướng dẫn backend](backend/README.md).
+4. Cài adapter cho cổng thanh toán bạn chọn theo [hướng dẫn provider adapters](backend/providers/README.md).
+5. Cấu hình `backend.enabled`, URL và token riêng trong `plugins/NapThe/config.yml`.
 
 ## Lệnh
 
-- /napthe: Mở giao diện chọn loại thẻ.
-- /napthe <loại> <mệnh giá> <seri> <mã thẻ>: Gửi thẻ trực tiếp.
+- `/napthe`: giao diện lệnh cũ. Gửi thẻ trực tiếp trong game đã tắt; người chơi sử dụng website của server.
 
-## NapThe 2.0
+## Bảo mật và giới hạn
 
-Mục tiêu triển khai:
+- Không đưa API key, secret hoặc plugin token vào website/frontend hay Git.
+- Không xác nhận giao dịch dựa vào redirect trình duyệt hoặc tham số `status=success`.
+- Cơ chế plugin hiện tại giao nhận theo kiểu at-least-once. Lệnh thưởng cần idempotent cho đến khi hoàn thiện chống trùng bền vững.
+- Chưa bật thanh toán thật mặc định; adapter mẫu chỉ là template, không phải tích hợp thanh toán hoạt động.
 
-- Mỗi máy chủ Minecraft có một website, backend và cơ sở dữ liệu riêng.
-- Plugin kết nối tới backend riêng bằng token riêng; nhận giao dịch đã xác nhận và chạy lệnh thưởng trên luồng chính của Bukkit.
-- Website có trang nạp, lịch sử giao dịch, bảng xếp hạng và trang quản trị.
-- Thông tin nhà cung cấp thanh toán chỉ lưu ở backend, không đưa vào mã frontend.
-- Callback phải được xác thực; giao dịch phải có mã định danh duy nhất và chống cộng thưởng trùng.
-- Có hướng dẫn tự host cho VPS hoặc các nền tảng hỗ trợ ứng dụng backend.
+## Tương thích và phát hành
 
-Xem [tài liệu kiến trúc NapThe 2.0](docs/NAPTHE-2.0-ARCHITECTURE.md) và [hướng dẫn backend](backend/README.md).
-
-## Cài đặt bản plugin hiện tại
-
-1. Tải file .jar từ phần [Releases](https://github.com/AnNgTv/NapThe/releases).
-2. Đặt file vào thư mục plugins của server.
-3. Khởi động server và cấu hình plugins/NapThe/config.yml.
-4. Không bật web server nhúng cũ trên máy chủ công khai. web.enabled mặc định là false.
-
-## Tương thích Minecraft
-
-- Mục tiêu: Spigot/Paper từ 1.8.8 trở lên.
-- Dùng Java 8 bytecode để giữ khả năng chạy trên JVM mới hơn.
-- Chưa xác minh runtime trên mọi phiên bản Minecraft; Folia hiện chưa hỗ trợ.
-- Xem [ma trận tương thích](docs/MINECRAFT-COMPATIBILITY.md).
-
-## Build và phát hành tự động
-
-GitHub Actions tự build và tạo GitHub Release khi push tag có dạng `v*` (ví dụ `v2.0.0-beta.1`). File plugin JAR sẽ được đính kèm release sau khi các bước kiểm tra thành công.
-
-## Yêu cầu
-
-- Java 8 trở lên.
-- Spigot/Paper/CraftBukkit 1.8.8 trở lên (mục tiêu, cần kiểm thử theo bản server).
-- API key hợp lệ của nhà cung cấp nếu sử dụng tính năng gửi thẻ trong game.
+- Mục tiêu Spigot/Paper 1.8.8+; Folia chưa hỗ trợ và chưa kiểm thử mọi phiên bản.
+- GitHub Actions tự tạo release khi push tag dạng `v*`, ví dụ `v2.0.0-beta.1`.
 
 ## Hỗ trợ
 
-Tham gia [Discord hỗ trợ AnNgTv](https://discord.gg/5KvDH4UJcZ) để báo lỗi, hỏi đáp và thảo luận về repository, mod và plugin.
+[Discord hỗ trợ AnNgTv](https://discord.gg/5KvDH4UJcZ)
