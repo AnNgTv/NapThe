@@ -27,3 +27,11 @@ messages:
   pending: "§eThẻ đang được xử lý, vui lòng đợi..."
   success: "§aNạp thẻ thành công! Bạn nhận được %points% points."
   failed: "§cThẻ sai hoặc đã được sử dụng!"
+
+# Self-hosted NapThe 2.0 backend connection.
+# Generate a unique random token (at least 32 characters) per Minecraft server.
+backend:
+  enabled: false
+  url: "https://your-backend.example.com"
+  token: "CHANGE-ME-TO-A-RANDOM-32-CHARACTER-OR-LONGER-TOKEN"
+  poll-seconds: 30
