@@ -9,7 +9,7 @@ Plugin nạp thẻ cho Minecraft server (Spigot/Paper), đang được phát tri
 - Gửi thẻ qua API TheSieuToc từ luồng trong game.
 - GUI chọn loại thẻ bằng lệnh /napthe.
 - Tùy chỉnh lệnh thưởng và tin nhắn trong config.yml.
-- Mục tiêu tương thích Java 8 và Spigot API 1.12.2 (cần kiểm thử trên từng phiên bản server).
+- Biên dịch bằng Java 8 bytecode, lấy Spigot API 1.8.8 làm mốc tương thích thấp nhất dự kiến. Các bản Spigot/Paper mới hơn cần kiểm thử thực tế; không tuyên bố đã xác nhận mọi phiên bản.
 
 ## Lệnh
 
@@ -36,10 +36,21 @@ Xem [tài liệu kiến trúc NapThe 2.0](docs/NAPTHE-2.0-ARCHITECTURE.md).
 3. Khởi động server và cấu hình plugins/NapThe/config.yml.
 4. Không bật web server nhúng cũ trên máy chủ công khai. web.enabled mặc định là false.
 
+## Tương thích Minecraft
+
+- Mục tiêu: Spigot/Paper từ 1.8.8 trở lên.
+- Dùng Java 8 bytecode để giữ khả năng chạy trên JVM mới hơn.
+- Chưa xác minh runtime trên mọi phiên bản Minecraft; Folia hiện chưa hỗ trợ.
+- Xem [ma trận tương thích](docs/MINECRAFT-COMPATIBILITY.md).
+
+## Build và phát hành tự động
+
+GitHub Actions tự build và tạo GitHub Release khi push tag có dạng `v*` (ví dụ `v2.0.0-beta.1`). File plugin JAR sẽ được đính kèm release sau khi các bước kiểm tra thành công.
+
 ## Yêu cầu
 
 - Java 8 trở lên.
-- Spigot/Paper/CraftBukkit.
+- Spigot/Paper/CraftBukkit 1.8.8 trở lên (mục tiêu, cần kiểm thử theo bản server).
 - API key hợp lệ của nhà cung cấp nếu sử dụng tính năng gửi thẻ trong game.
 
 ## Hỗ trợ
