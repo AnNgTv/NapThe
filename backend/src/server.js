@@ -2,6 +2,7 @@ import "dotenv/config";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import helmet from "helmet";
@@ -31,9 +32,14 @@ const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || "0.0.0.0";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(here, "../public");
+const adapterPath = process.env.PAYMENT_ADAPTER_MODULE
+  ? path.resolve(here, "..", process.env.PAYMENT_ADAPTER_MODULE)
+  : null;
+let paymentAdapter = null;
 
 app.disable("x-powered-by");
 app.use(helmet());
+app.use("/api/v1/providers/", express.raw({ type: "application/json", limit: "32kb" }));
 app.use(express.json({ limit: "16kb", strict: true }));
 app.use("/api/", rateLimit({
   windowMs: 60 * 1000,
@@ -71,8 +77,8 @@ app.get("/api/v1/server", (_req, res) => {
     name: process.env.SERVER_NAME || "Minecraft Server",
     description: process.env.SERVER_DESCRIPTION || "",
     currency: process.env.SERVER_CURRENCY || "VND",
-    payments: { card: false, bank_transfer: false },
-    notice: "Payment provider is not configured yet."
+    payments: { enabled: Boolean(paymentAdapter), provider: paymentAdapter?.id || null },
+    notice: paymentAdapter ? "Thanh toán qua cổng do quản trị viên cấu hình." : "Quản trị viên chưa cấu hình cổng thanh toán."
   });
 });
 
@@ -111,13 +117,111 @@ app.get("/api/v1/leaderboard", async (req, res, next) => {
   }
 });
 
-// Website payment submission stays disabled until an official provider adapter,
-// signed callback verification and idempotent transaction flow are implemented.
-app.post("/api/v1/topups", (_req, res) => {
-  res.status(503).json({
-    error: "payments_unavailable",
-    message: "This server has not enabled a verified payment provider."
-  });
+// Generic provider adapter contract: no payment company is hard-coded here.
+// Each server owner installs and configures a trusted adapter on their backend.
+app.post("/api/v1/topups", async (req, res, next) => {
+  if (!paymentAdapter) {
+    return res.status(503).json({ error: "payments_unavailable", message: "No payment adapter is configured." });
+  }
+  const playerName = String(req.body?.player_name || "");
+  const nominalAmount = Number(req.body?.amount);
+  if (!/^[A-Za-z0-9_]{1,16}$/.test(playerName) ||
+      !Number.isSafeInteger(nominalAmount) || nominalAmount <= 0 ||
+      nominalAmount > Number(process.env.MAX_TOPUP_AMOUNT || 5000000)) {
+    return res.status(400).json({ error: "invalid_topup_request" });
+  }
+
+  const id = crypto.randomUUID();
+  try {
+    await pool.query(
+      `INSERT INTO topups (id, player_name, provider, nominal_amount)
+       VALUES ($1, $2, $3, $4)`,
+      [id, playerName, paymentAdapter.id, nominalAmount]
+    );
+    const checkout = await paymentAdapter.createPayment({
+      transactionId: id,
+      playerName,
+      nominalAmount,
+      currency: process.env.SERVER_CURRENCY || "VND",
+      returnUrl: process.env.PAYMENT_RETURN_URL || null
+    });
+    if (!checkout || typeof checkout.checkoutUrl !== "string" ||
+        !checkout.checkoutUrl.startsWith("https://")) {
+      throw new Error("Adapter must return an HTTPS checkoutUrl.");
+    }
+    await pool.query(
+      "UPDATE topups SET payment_url = $2, provider_reference = $3 WHERE id = $1",
+      [id, checkout.checkoutUrl, checkout.providerReference || null]
+    );
+    res.status(201).json({ id, checkout_url: checkout.checkoutUrl, status: "pending" });
+  } catch (error) {
+    await pool.query("UPDATE topups SET status = 'failed' WHERE id = $1 AND status = 'pending'", [id]).catch(() => {});
+    next(error);
+  }
+});
+
+app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
+  if (!paymentAdapter || req.params.provider !== paymentAdapter.id) {
+    return res.status(404).json({ error: "provider_not_found" });
+  }
+  try {
+    const context = { rawBody: req.body, headers: req.headers, query: req.query };
+    const verified = await paymentAdapter.verifyWebhook(context);
+    if (verified !== true) return res.status(401).json({ error: "invalid_provider_signature" });
+
+    const event = await paymentAdapter.parseWebhook(context);
+    if (!event || !/^[0-9a-f-]{36}$/i.test(String(event.transactionId || "")) ||
+        !["confirmed", "failed"].includes(event.status)) {
+      return res.status(400).json({ error: "invalid_provider_event" });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const current = await client.query(
+        "SELECT id, status FROM topups WHERE id = $1 AND provider = $2 FOR UPDATE",
+        [event.transactionId, paymentAdapter.id]
+      );
+      if (!current.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "transaction_not_found" });
+      }
+      if (current.rows[0].status === "confirmed") {
+        await client.query("COMMIT");
+        return res.json({ accepted: true, duplicate: true });
+      }
+      if (event.status === "failed") {
+        await client.query(
+          "UPDATE topups SET status = 'failed' WHERE id = $1 AND status = 'pending'",
+          [event.transactionId]
+        );
+      } else {
+        const creditedAmount = Number(event.creditedAmount);
+        const providerTransactionId = String(event.providerTransactionId || "");
+        if (!Number.isSafeInteger(creditedAmount) || creditedAmount <= 0 ||
+            !providerTransactionId || providerTransactionId.length > 160) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({ error: "invalid_confirmed_event" });
+        }
+        const points = Math.floor(creditedAmount * Number(process.env.POINTS_PER_VND || 0.01));
+        await client.query(
+          `UPDATE topups SET status = 'confirmed', provider_transaction_id = $2,
+             credited_amount = $3, reward_points = $4, confirmed_at = NOW()
+           WHERE id = $1 AND status = 'pending'`,
+          [event.transactionId, providerTransactionId, creditedAmount, points]
+        );
+      }
+      await client.query("COMMIT");
+      res.json({ accepted: true });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.get("/api/v1/plugin/health", requirePlugin, (_req, res) => {
@@ -184,6 +288,19 @@ app.use((error, _req, res, _next) => {
 });
 
 async function start() {
+  if (adapterPath) {
+    const loaded = await import(pathToFileURL(adapterPath).href);
+    paymentAdapter = loaded.default;
+    if (!paymentAdapter || !/^[a-z0-9_-]{2,40}$/.test(paymentAdapter.id || "") ||
+        typeof paymentAdapter.createPayment !== "function" ||
+        typeof paymentAdapter.verifyWebhook !== "function" ||
+        typeof paymentAdapter.parseWebhook !== "function") {
+      throw new Error("Payment adapter must export id, createPayment, verifyWebhook and parseWebhook.");
+    }
+    console.log("Payment adapter loaded:", paymentAdapter.id);
+  } else {
+    console.log("No payment adapter configured; website payments remain disabled.");
+  }
   const schema = await fs.readFile(path.join(here, "schema.sql"), "utf8");
   await pool.query(schema);
   app.listen(port, host, () => {
