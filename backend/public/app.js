@@ -3,6 +3,9 @@ const serverDescription = document.querySelector("#server-description");
 const paymentNotice = document.querySelector("#payment-notice");
 const leaderboard = document.querySelector("#leaderboard");
 const period = document.querySelector("#period");
+const topupForm = document.querySelector("#topup-form");
+const topupResult = document.querySelector("#topup-result");
+const topupSubmit = document.querySelector("#topup-submit");
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -19,6 +22,8 @@ async function loadServer() {
     serverName.textContent = data.name || "Minecraft Server";
     serverDescription.textContent = data.description || "Cổng thông tin của máy chủ Minecraft.";
     paymentNotice.textContent = data.notice || "Hãy kiểm tra trạng thái thanh toán với quản trị viên.";
+    topupSubmit.disabled = !data.payments?.enabled;
+    if (!data.payments?.enabled) topupResult.textContent = "Chủ server chưa cấu hình nhà cung cấp thanh toán.";
   } catch {
     serverName.textContent = "NapThe";
     serverDescription.textContent = "Không thể kết nối backend.";
@@ -52,3 +57,34 @@ async function loadLeaderboard() {
 period.addEventListener("change", loadLeaderboard);
 loadServer();
 loadLeaderboard();
+
+
+topupForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  topupSubmit.disabled = true;
+  topupResult.textContent = "Đang tạo yêu cầu thanh toán...";
+  const form = new FormData(topupForm);
+  try {
+    const response = await fetch("/api/v1/topups", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        player_name: String(form.get("player_name") || "").trim(),
+        amount: Number(form.get("amount"))
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || "Không thể tạo giao dịch.");
+    topupResult.replaceChildren();
+    const link = element("a", "checkout-link", "Mở trang thanh toán");
+    link.href = data.checkout_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    topupResult.append(link);
+    topupResult.append(element("span", "muted", " · Mã giao dịch: " + data.id));
+  } catch (error) {
+    topupResult.textContent = error.message || "Có lỗi xảy ra.";
+  } finally {
+    topupSubmit.disabled = false;
+  }
+});
