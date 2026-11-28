@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS topups (
+    id TEXT PRIMARY KEY,
+    player_name VARCHAR(16) NOT NULL,
+    provider VARCHAR(40) NOT NULL,
+    provider_transaction_id VARCHAR(160) UNIQUE,
+    nominal_amount BIGINT NOT NULL CHECK (nominal_amount > 0),
+    credited_amount BIGINT NOT NULL DEFAULT 0 CHECK (credited_amount >= 0),
+    reward_points BIGINT NOT NULL DEFAULT 0 CHECK (reward_points >= 0),
+    status VARCHAR(16) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'confirmed', 'failed')),
+    reward_delivered BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    confirmed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_topups_leaderboard
+    ON topups (status, confirmed_at DESC, player_name);
+
+CREATE INDEX IF NOT EXISTS idx_topups_pending_rewards
+    ON topups (status, reward_delivered, confirmed_at);
