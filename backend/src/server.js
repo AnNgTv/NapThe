@@ -39,7 +39,7 @@ let paymentAdapter = null;
 
 app.disable("x-powered-by");
 app.use(helmet());
-app.use("/api/v1/providers/", express.raw({ type: "application/json", limit: "32kb" }));
+app.use("/api/v1/providers/", express.raw({ type: "*/*", limit: "32kb" }));
 app.use(express.json({ limit: "16kb", strict: true }));
 app.use("/api/", rateLimit({
   windowMs: 60 * 1000,
@@ -170,7 +170,8 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
     if (verified !== true) return res.status(401).json({ error: "invalid_provider_signature" });
 
     const event = await paymentAdapter.parseWebhook(context);
-    if (!event || !/^[0-9a-f-]{36}$/i.test(String(event.transactionId || "")) ||
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!event || !uuidPattern.test(String(event.transactionId || "")) ||
         !["confirmed", "failed"].includes(event.status)) {
       return res.status(400).json({ error: "invalid_provider_event" });
     }
@@ -179,7 +180,7 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
     try {
       await client.query("BEGIN");
       const current = await client.query(
-        "SELECT id, status FROM topups WHERE id = $1 AND provider = $2 FOR UPDATE",
+        "SELECT id, status, provider_transaction_id, credited_amount FROM topups WHERE id = $1 AND provider = $2 FOR UPDATE",
         [event.transactionId, paymentAdapter.id]
       );
       if (!current.rowCount) {
@@ -187,8 +188,17 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
         return res.status(404).json({ error: "transaction_not_found" });
       }
       if (current.rows[0].status === "confirmed") {
+        const sameEvent = event.status === "confirmed" &&
+          String(current.rows[0].provider_transaction_id) === String(event.providerTransactionId || "") &&
+          Number(current.rows[0].credited_amount) === Number(event.creditedAmount);
         await client.query("COMMIT");
-        return res.json({ accepted: true, duplicate: true });
+        if (sameEvent) return res.json({ accepted: true, duplicate: true });
+        return res.status(409).json({ error: "transaction_already_finalized" });
+      }
+      if (current.rows[0].status === "failed") {
+        await client.query("COMMIT");
+        if (event.status === "failed") return res.json({ accepted: true, duplicate: true });
+        return res.status(409).json({ error: "transaction_already_failed" });
       }
       if (event.status === "failed") {
         await client.query(
