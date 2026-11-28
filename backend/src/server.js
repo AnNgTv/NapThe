@@ -203,7 +203,13 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
           await client.query("ROLLBACK");
           return res.status(400).json({ error: "invalid_confirmed_event" });
         }
-        const points = Math.floor(creditedAmount * Number(process.env.POINTS_PER_VND || 0.01));
+        const conversionRate = Number(process.env.POINTS_PER_VND || 0.01);
+        const points = Math.floor(creditedAmount * conversionRate);
+        if (!Number.isFinite(conversionRate) || conversionRate < 0 ||
+            !Number.isSafeInteger(points) || points < 0) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({ error: "invalid_reward_conversion" });
+        }
         await client.query(
           `UPDATE topups SET status = 'confirmed', provider_transaction_id = $2,
              credited_amount = $3, reward_points = $4, confirmed_at = NOW()
