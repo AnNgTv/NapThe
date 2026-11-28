@@ -34,7 +34,7 @@ public class WebManager {
             server.createContext("/submit", new SubmitHandler());
             server.setExecutor(null);
             server.start();
-            plugin.getLogger().info("Web Server đã chạy tại: https://web.yankaree.indevs.in/");
+            plugin.getLogger().info("Web Server đã khởi động trên cổng: " + port);
         } catch (IOException e) {
             plugin.getLogger().severe("Không thể khởi động Web Server: " + e.getMessage());
         }
