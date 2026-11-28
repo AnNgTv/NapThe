@@ -3,6 +3,8 @@ CREATE TABLE IF NOT EXISTS topups (
     player_name VARCHAR(16) NOT NULL,
     provider VARCHAR(40) NOT NULL,
     provider_transaction_id VARCHAR(160) UNIQUE,
+    provider_reference VARCHAR(160),
+    payment_url TEXT,
     nominal_amount BIGINT NOT NULL CHECK (nominal_amount > 0),
     credited_amount BIGINT NOT NULL DEFAULT 0 CHECK (credited_amount >= 0),
     reward_points BIGINT NOT NULL DEFAULT 0 CHECK (reward_points >= 0),
@@ -12,6 +14,9 @@ CREATE TABLE IF NOT EXISTS topups (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     confirmed_at TIMESTAMPTZ
 );
+
+ALTER TABLE topups ADD COLUMN IF NOT EXISTS provider_reference VARCHAR(160);
+ALTER TABLE topups ADD COLUMN IF NOT EXISTS payment_url TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_topups_leaderboard
     ON topups (status, confirmed_at DESC, player_name);

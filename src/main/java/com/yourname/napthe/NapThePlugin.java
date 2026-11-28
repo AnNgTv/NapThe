@@ -3,7 +3,7 @@ package com.yourname.napthe;
 import org.bukkit.plugin.java.JavaPlugin;
 import com.yourname.napthe.database.DatabaseManager;
 import com.yourname.napthe.api.CardProvider;
-import com.yourname.napthe.api.implementations.TheSieuTocAPI;
+import com.yourname.napthe.api.implementations.DisabledCardProvider;
 import com.yourname.napthe.manager.CardManager;
 import com.yourname.napthe.manager.GuiManager;
 import com.yourname.napthe.manager.WebManager;
@@ -24,8 +24,7 @@ public class NapThePlugin extends JavaPlugin {
         this.db = new DatabaseManager();
         this.db.connect(this);
         
-        String apiKey = getConfig().getString("api.key");
-        this.provider = new TheSieuTocAPI(apiKey);
+        this.provider = new DisabledCardProvider();
         this.cardManager = new CardManager(this);
         this.guiManager = new GuiManager(this);
         this.webManager = new WebManager(this);

@@ -1,35 +1,27 @@
 # NapThe legacy plugin configuration.
-# IMPORTANT: The embedded web page is not a production payment backend.
+# Direct in-game card submission is disabled. Use the self-hosted website/backend.
 
-api:
-  provider: "THESIEUTOC"
-  key: "your-api-key-here"
-
-# Legacy local web page only. Keep disabled unless you need the old information page.
-# Do not expose this embedded HTTP server directly to the public Internet.
-# Use the separately hosted NapThe backend for real website payments.
+# Legacy embedded HTTP server is not a payment backend. Keep disabled.
 web:
   enabled: false
   bind-address: "127.0.0.1"
   port: 8080
   path: "/callback"
 
-# Conversion rate: points awarded per VND of the provider-confirmed amount.
+# Reward conversion: points per VND confirmed by the backend/provider.
 conversion-rate: 0.01
 
-# Commands executed after a successful in-game card-provider response.
-# This legacy reward flow is separate from the future website/backend flow.
+# Commands run after the backend confirms a payment.
 rewards:
   - "points give %player% %amount_fixed%"
-  - "broadcast §aNgười chơi %player% vừa nạp thành công thẻ %value%!"
+  - "broadcast §aNgười chơi %player% vừa nạp thành công %value% VND!"
 
 messages:
-  pending: "§eThẻ đang được xử lý, vui lòng đợi..."
-  success: "§aNạp thẻ thành công! Bạn nhận được %points% points."
-  failed: "§cThẻ sai hoặc đã được sử dụng!"
+  pending: "§eYêu cầu đang được xử lý..."
+  success: "§aNạp thành công! Bạn nhận được %points% points."
+  failed: "§cKhông thể xử lý yêu cầu nạp."
 
-# Self-hosted NapThe 2.0 backend connection.
-# Generate a unique random token (at least 32 characters) per Minecraft server.
+# One backend and one private token for this Minecraft server.
 backend:
   enabled: false
   url: "https://your-backend.example.com"
