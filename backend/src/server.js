@@ -19,6 +19,9 @@ for (const key of required) {
 if (process.env.PLUGIN_TOKEN.length < 32) {
   throw new Error("PLUGIN_TOKEN must contain at least 32 characters.");
 }
+if (process.env.ADMIN_API_TOKEN && process.env.ADMIN_API_TOKEN.length < 32) {
+  throw new Error("ADMIN_API_TOKEN must contain at least 32 characters when configured.");
+}
 
 const app = express();
 const pool = new Pool({
@@ -54,6 +57,12 @@ function safeEqual(left, right) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+function requireAdmin(req, res, next) {
+  if (!process.env.ADMIN_API_TOKEN) return res.status(503).json({ error: "admin_api_not_configured" });
+  const token = req.get("authorization")?.replace(/^Bearer\\s+/i, "");
+  if (!safeEqual(token, process.env.ADMIN_API_TOKEN)) return res.status(401).json({ error: "unauthorized" });
+  next();
+}
 function requirePlugin(req, res, next) {
   const token = req.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!safeEqual(token, process.env.PLUGIN_TOKEN)) {
@@ -82,6 +91,43 @@ app.get("/api/v1/server", (_req, res) => {
   });
 });
 
+app.get("/api/v1/events/active", async (req, res, next) => {
+  const channel = String(req.query.channel || "bank").toLowerCase();
+  if (!["card", "bank"].includes(channel)) return res.status(400).json({ error: "invalid_channel" });
+  try {
+    const result = await pool.query("SELECT id, name, bonus_percent, starts_at, ends_at FROM topup_events WHERE enabled = TRUE AND starts_at <= NOW() AND ends_at > NOW() AND $1 = ANY(channels) ORDER BY bonus_percent DESC, starts_at DESC LIMIT 1", [channel]);
+    res.set("Cache-Control", "no-store");
+    res.json({ event: result.rows[0] || null });
+  } catch (error) { next(error); }
+});
+app.post("/api/v1/admin/events", requireAdmin, async (req, res, next) => {
+  const name = String(req.body?.name || "").trim();
+  const bonus = Number(req.body?.bonus_percent);
+  const channels = Array.isArray(req.body?.channels) ? [...new Set(req.body.channels.map(String))] : [];
+  const starts = new Date(req.body?.starts_at);
+  const ends = new Date(req.body?.ends_at);
+  const enabled = req.body?.enabled === true;
+  if (!name || name.length > 100 || !Number.isFinite(bonus) || bonus < 0 || bonus > 500 || !channels.length || channels.some(c => !["card", "bank"].includes(c)) || !Number.isFinite(starts.getTime()) || !Number.isFinite(ends.getTime()) || ends <= starts) return res.status(400).json({ error: "invalid_event" });
+  try {
+    const id = crypto.randomUUID();
+    const result = await pool.query("INSERT INTO topup_events (id, name, bonus_percent, channels, starts_at, ends_at, enabled) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, name, bonus_percent, channels, starts_at, ends_at, enabled", [id, name, bonus, channels, starts, ends, enabled]);
+    res.status(201).json({ event: result.rows[0] });
+  } catch (error) { next(error); }
+});
+app.get("/api/v1/admin/events", requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await pool.query("SELECT id, name, bonus_percent, channels, starts_at, ends_at, enabled FROM topup_events ORDER BY created_at DESC LIMIT 100");
+    res.json({ events: result.rows });
+  } catch (error) { next(error); }
+});
+app.patch("/api/v1/admin/events/:id", requireAdmin, async (req, res, next) => {
+  if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "enabled_boolean_required" });
+  try {
+    const result = await pool.query("UPDATE topup_events SET enabled = $2 WHERE id = $1 RETURNING id, name, bonus_percent, channels, starts_at, ends_at, enabled", [req.params.id, req.body.enabled]);
+    if (!result.rowCount) return res.status(404).json({ error: "event_not_found" });
+    res.json({ event: result.rows[0] });
+  } catch (error) { next(error); }
+});
 app.get("/api/v1/leaderboard", async (req, res, next) => {
   const period = String(req.query.period || "all").toLowerCase();
   const intervals = {
@@ -124,8 +170,9 @@ app.post("/api/v1/topups", async (req, res, next) => {
     return res.status(503).json({ error: "payments_unavailable", message: "No payment adapter is configured." });
   }
   const playerName = String(req.body?.player_name || "");
+  const channel = String(req.body?.channel || "bank").toLowerCase();
   const nominalAmount = Number(req.body?.amount);
-  if (!/^[A-Za-z0-9_]{1,16}$/.test(playerName) ||
+  if (!/^[A-Za-z0-9_]{1,16}$/.test(playerName) || !["card", "bank"].includes(channel) ||
       !Number.isSafeInteger(nominalAmount) || nominalAmount <= 0 ||
       nominalAmount > Number(process.env.MAX_TOPUP_AMOUNT || 5000000)) {
     return res.status(400).json({ error: "invalid_topup_request" });
@@ -134,9 +181,9 @@ app.post("/api/v1/topups", async (req, res, next) => {
   const id = crypto.randomUUID();
   try {
     await pool.query(
-      `INSERT INTO topups (id, player_name, provider, nominal_amount)
-       VALUES ($1, $2, $3, $4)`,
-      [id, playerName, paymentAdapter.id, nominalAmount]
+      `INSERT INTO topups (id, player_name, provider, nominal_amount, channel)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, playerName, paymentAdapter.id, nominalAmount, channel]
     );
     const checkout = await paymentAdapter.createPayment({
       transactionId: id,
@@ -180,7 +227,7 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
     try {
       await client.query("BEGIN");
       const current = await client.query(
-        "SELECT id, status, provider_transaction_id, credited_amount FROM topups WHERE id = $1 AND provider = $2 FOR UPDATE",
+        "SELECT id, status, provider_transaction_id, credited_amount, nominal_amount, channel FROM topups WHERE id = $1 AND provider = $2 FOR UPDATE",
         [event.transactionId, paymentAdapter.id]
       );
       if (!current.rowCount) {
@@ -208,13 +255,17 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
       } else {
         const creditedAmount = Number(event.creditedAmount);
         const providerTransactionId = String(event.providerTransactionId || "");
-        if (!Number.isSafeInteger(creditedAmount) || creditedAmount <= 0 ||
+        if (!Number.isSafeInteger(creditedAmount) || creditedAmount <= 0 || creditedAmount !== Number(current.rows[0].nominal_amount) ||
             !providerTransactionId || providerTransactionId.length > 160) {
           await client.query("ROLLBACK");
           return res.status(400).json({ error: "invalid_confirmed_event" });
         }
         const conversionRate = Number(process.env.POINTS_PER_VND || 0.01);
-        const points = Math.floor(creditedAmount * conversionRate);
+        const basePoints = Math.floor(creditedAmount * conversionRate);
+        const activeEventResult = await client.query("SELECT id, bonus_percent FROM topup_events WHERE enabled = TRUE AND starts_at <= NOW() AND ends_at > NOW() AND $1 = ANY(channels) ORDER BY bonus_percent DESC, starts_at DESC LIMIT 1", [current.rows[0].channel]);
+        const activeEvent = activeEventResult.rows[0] || null;
+        const bonusPoints = activeEvent ? Math.floor(basePoints * Number(activeEvent.bonus_percent) / 100) : 0;
+        const points = basePoints + bonusPoints;
         if (!Number.isFinite(conversionRate) || conversionRate < 0 ||
             !Number.isSafeInteger(points) || points < 0) {
           await client.query("ROLLBACK");
@@ -222,9 +273,10 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
         }
         await client.query(
           `UPDATE topups SET status = 'confirmed', provider_transaction_id = $2,
-             credited_amount = $3, reward_points = $4, confirmed_at = NOW()
+             credited_amount = $3, base_reward_points = $4, event_id = $5,
+             event_bonus_points = $6, reward_points = $7, confirmed_at = NOW()
            WHERE id = $1 AND status = 'pending'`,
-          [event.transactionId, providerTransactionId, creditedAmount, points]
+          [event.transactionId, providerTransactionId, creditedAmount, basePoints, activeEvent?.id || null, bonusPoints, points]
         );
       }
       await client.query("COMMIT");
