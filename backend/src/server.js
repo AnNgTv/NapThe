@@ -10,14 +10,14 @@ import rateLimit from "express-rate-limit";
 import pg from "pg";
 
 const { Pool } = pg;
-const required = ["DATABASE_URL", "PLUGIN_TOKEN"];
+const required = ["DATABASE_URL", "PLUGIN_TOKEN", "ADMIN_API_TOKEN"];
 for (const key of required) {
   if (!process.env[key]) {
     throw new Error(`Missing required environment variable: ${key}`);
   }
 }
-if (process.env.PLUGIN_TOKEN.length < 32) {
-  throw new Error("PLUGIN_TOKEN must contain at least 32 characters.");
+if (process.env.PLUGIN_TOKEN.length < 32 || process.env.ADMIN_API_TOKEN.length < 32) {
+  throw new Error("PLUGIN_TOKEN and ADMIN_API_TOKEN must contain at least 32 characters.");
 }
 
 const app = express();
@@ -54,6 +54,11 @@ function safeEqual(left, right) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+function requireAdmin(req, res, next) {
+  const token = req.get("authorization")?.replace(/^Bearer\\s+/i, "");
+  if (!safeEqual(token, process.env.ADMIN_API_TOKEN)) return res.status(401).json({ error: "unauthorized" });
+  next();
+}
 function requirePlugin(req, res, next) {
   const token = req.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!safeEqual(token, process.env.PLUGIN_TOKEN)) {
@@ -82,6 +87,43 @@ app.get("/api/v1/server", (_req, res) => {
   });
 });
 
+app.get("/api/v1/events/active", async (req, res, next) => {
+  const channel = String(req.query.channel || "bank").toLowerCase();
+  if (!["card", "bank"].includes(channel)) return res.status(400).json({ error: "invalid_channel" });
+  try {
+    const result = await pool.query("SELECT id, name, bonus_percent, starts_at, ends_at FROM topup_events WHERE enabled = TRUE AND starts_at <= NOW() AND ends_at > NOW() AND $1 = ANY(channels) ORDER BY bonus_percent DESC, starts_at DESC LIMIT 1", [channel]);
+    res.set("Cache-Control", "no-store");
+    res.json({ event: result.rows[0] || null });
+  } catch (error) { next(error); }
+});
+app.post("/api/v1/admin/events", requireAdmin, async (req, res, next) => {
+  const name = String(req.body?.name || "").trim();
+  const bonus = Number(req.body?.bonus_percent);
+  const channels = Array.isArray(req.body?.channels) ? [...new Set(req.body.channels.map(String))] : [];
+  const starts = new Date(req.body?.starts_at);
+  const ends = new Date(req.body?.ends_at);
+  const enabled = req.body?.enabled === true;
+  if (!name || name.length > 100 || !Number.isFinite(bonus) || bonus < 0 || bonus > 500 || !channels.length || channels.some(c => !["card", "bank"].includes(c)) || !Number.isFinite(starts.getTime()) || !Number.isFinite(ends.getTime()) || ends <= starts) return res.status(400).json({ error: "invalid_event" });
+  try {
+    const id = crypto.randomUUID();
+    const result = await pool.query("INSERT INTO topup_events (id, name, bonus_percent, channels, starts_at, ends_at, enabled) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, name, bonus_percent, channels, starts_at, ends_at, enabled", [id, name, bonus, channels, starts, ends, enabled]);
+    res.status(201).json({ event: result.rows[0] });
+  } catch (error) { next(error); }
+});
+app.get("/api/v1/admin/events", requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await pool.query("SELECT id, name, bonus_percent, channels, starts_at, ends_at, enabled FROM topup_events ORDER BY created_at DESC LIMIT 100");
+    res.json({ events: result.rows });
+  } catch (error) { next(error); }
+});
+app.patch("/api/v1/admin/events/:id", requireAdmin, async (req, res, next) => {
+  if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "enabled_boolean_required" });
+  try {
+    const result = await pool.query("UPDATE topup_events SET enabled = $2 WHERE id = $1 RETURNING id, name, bonus_percent, channels, starts_at, ends_at, enabled", [req.params.id, req.body.enabled]);
+    if (!result.rowCount) return res.status(404).json({ error: "event_not_found" });
+    res.json({ event: result.rows[0] });
+  } catch (error) { next(error); }
+});
 app.get("/api/v1/leaderboard", async (req, res, next) => {
   const period = String(req.query.period || "all").toLowerCase();
   const intervals = {
