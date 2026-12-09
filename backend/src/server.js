@@ -222,7 +222,7 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
     try {
       await client.query("BEGIN");
       const current = await client.query(
-        "SELECT id, status, provider_transaction_id, credited_amount FROM topups WHERE id = $1 AND provider = $2 FOR UPDATE",
+        "SELECT id, status, provider_transaction_id, credited_amount, nominal_amount, channel FROM topups WHERE id = $1 AND provider = $2 FOR UPDATE",
         [event.transactionId, paymentAdapter.id]
       );
       if (!current.rowCount) {
@@ -250,13 +250,17 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
       } else {
         const creditedAmount = Number(event.creditedAmount);
         const providerTransactionId = String(event.providerTransactionId || "");
-        if (!Number.isSafeInteger(creditedAmount) || creditedAmount <= 0 ||
+        if (!Number.isSafeInteger(creditedAmount) || creditedAmount <= 0 || creditedAmount !== Number(current.rows[0].nominal_amount) ||
             !providerTransactionId || providerTransactionId.length > 160) {
           await client.query("ROLLBACK");
           return res.status(400).json({ error: "invalid_confirmed_event" });
         }
         const conversionRate = Number(process.env.POINTS_PER_VND || 0.01);
-        const points = Math.floor(creditedAmount * conversionRate);
+        const basePoints = Math.floor(creditedAmount * conversionRate);
+        const activeEventResult = await client.query("SELECT id, bonus_percent FROM topup_events WHERE enabled = TRUE AND starts_at <= NOW() AND ends_at > NOW() AND $1 = ANY(channels) ORDER BY bonus_percent DESC, starts_at DESC LIMIT 1", [current.rows[0].channel]);
+        const activeEvent = activeEventResult.rows[0] || null;
+        const bonusPoints = activeEvent ? Math.floor(basePoints * Number(activeEvent.bonus_percent) / 100) : 0;
+        const points = basePoints + bonusPoints;
         if (!Number.isFinite(conversionRate) || conversionRate < 0 ||
             !Number.isSafeInteger(points) || points < 0) {
           await client.query("ROLLBACK");
@@ -264,9 +268,10 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
         }
         await client.query(
           `UPDATE topups SET status = 'confirmed', provider_transaction_id = $2,
-             credited_amount = $3, reward_points = $4, confirmed_at = NOW()
+             credited_amount = $3, base_reward_points = $4, event_id = $5,
+             event_bonus_points = $6, reward_points = $7, confirmed_at = NOW()
            WHERE id = $1 AND status = 'pending'`,
-          [event.transactionId, providerTransactionId, creditedAmount, points]
+          [event.transactionId, providerTransactionId, creditedAmount, basePoints, activeEvent?.id || null, bonusPoints, points]
         );
       }
       await client.query("COMMIT");
