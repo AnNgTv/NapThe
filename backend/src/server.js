@@ -166,8 +166,9 @@ app.post("/api/v1/topups", async (req, res, next) => {
     return res.status(503).json({ error: "payments_unavailable", message: "No payment adapter is configured." });
   }
   const playerName = String(req.body?.player_name || "");
+  const channel = String(req.body?.channel || "bank").toLowerCase();
   const nominalAmount = Number(req.body?.amount);
-  if (!/^[A-Za-z0-9_]{1,16}$/.test(playerName) ||
+  if (!/^[A-Za-z0-9_]{1,16}$/.test(playerName) || !["card", "bank"].includes(channel) ||
       !Number.isSafeInteger(nominalAmount) || nominalAmount <= 0 ||
       nominalAmount > Number(process.env.MAX_TOPUP_AMOUNT || 5000000)) {
     return res.status(400).json({ error: "invalid_topup_request" });
@@ -176,9 +177,9 @@ app.post("/api/v1/topups", async (req, res, next) => {
   const id = crypto.randomUUID();
   try {
     await pool.query(
-      `INSERT INTO topups (id, player_name, provider, nominal_amount)
-       VALUES ($1, $2, $3, $4)`,
-      [id, playerName, paymentAdapter.id, nominalAmount]
+      `INSERT INTO topups (id, player_name, provider, nominal_amount, channel)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, playerName, paymentAdapter.id, nominalAmount, channel]
     );
     const checkout = await paymentAdapter.createPayment({
       transactionId: id,
