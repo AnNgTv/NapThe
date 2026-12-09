@@ -10,14 +10,17 @@ import rateLimit from "express-rate-limit";
 import pg from "pg";
 
 const { Pool } = pg;
-const required = ["DATABASE_URL", "PLUGIN_TOKEN", "ADMIN_API_TOKEN"];
+const required = ["DATABASE_URL", "PLUGIN_TOKEN"];
 for (const key of required) {
   if (!process.env[key]) {
     throw new Error(`Missing required environment variable: ${key}`);
   }
 }
-if (process.env.PLUGIN_TOKEN.length < 32 || process.env.ADMIN_API_TOKEN.length < 32) {
-  throw new Error("PLUGIN_TOKEN and ADMIN_API_TOKEN must contain at least 32 characters.");
+if (process.env.PLUGIN_TOKEN.length < 32) {
+  throw new Error("PLUGIN_TOKEN must contain at least 32 characters.");
+}
+if (process.env.ADMIN_API_TOKEN && process.env.ADMIN_API_TOKEN.length < 32) {
+  throw new Error("ADMIN_API_TOKEN must contain at least 32 characters when configured.");
 }
 
 const app = express();
@@ -55,6 +58,7 @@ function safeEqual(left, right) {
 }
 
 function requireAdmin(req, res, next) {
+  if (!process.env.ADMIN_API_TOKEN) return res.status(503).json({ error: "admin_api_not_configured" });
   const token = req.get("authorization")?.replace(/^Bearer\\s+/i, "");
   if (!safeEqual(token, process.env.ADMIN_API_TOKEN)) return res.status(401).json({ error: "unauthorized" });
   next();
