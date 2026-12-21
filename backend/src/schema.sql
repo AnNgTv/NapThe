@@ -23,3 +23,26 @@ CREATE INDEX IF NOT EXISTS idx_topups_leaderboard
 
 CREATE INDEX IF NOT EXISTS idx_topups_pending_rewards
     ON topups (status, reward_delivered, confirmed_at);
+
+-- Configurable owner-managed top-up campaigns. Bonus values are snapshotted per transaction.
+CREATE TABLE IF NOT EXISTS topup_events (
+    id UUID PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    bonus_percent NUMERIC(5,2) NOT NULL CHECK (bonus_percent >= 0 AND bonus_percent <= 500),
+    channels TEXT[] NOT NULL DEFAULT ARRAY['card','bank']::TEXT[],
+    starts_at TIMESTAMPTZ NOT NULL,
+    ends_at TIMESTAMPTZ NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (ends_at > starts_at),
+    CHECK (channels <@ ARRAY['card','bank']::TEXT[])
+);
+
+ALTER TABLE topups ADD COLUMN IF NOT EXISTS channel VARCHAR(12) NOT NULL DEFAULT 'card';
+ALTER TABLE topups ADD COLUMN IF NOT EXISTS event_id UUID REFERENCES topup_events(id);
+ALTER TABLE topups ADD COLUMN IF NOT EXISTS base_reward_points BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE topups ADD COLUMN IF NOT EXISTS event_bonus_points BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE topups ADD COLUMN IF NOT EXISTS transfer_content VARCHAR(120);
+ALTER TABLE topups ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_topup_events_active ON topup_events (enabled, starts_at, ends_at);
+CREATE INDEX IF NOT EXISTS idx_topups_channel_event ON topups (channel, event_id, confirmed_at DESC);
