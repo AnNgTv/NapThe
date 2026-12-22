@@ -179,18 +179,22 @@ app.post("/api/v1/topups", async (req, res, next) => {
   }
 
   const id = crypto.randomUUID();
+  const transferContent = paymentAdapter.id === "sepay"
+    ? `NAP${crypto.randomBytes(10).toString("hex").toUpperCase()}`
+    : null;
   try {
     await pool.query(
-      `INSERT INTO topups (id, player_name, provider, nominal_amount, channel)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [id, playerName, paymentAdapter.id, nominalAmount, channel]
+      `INSERT INTO topups (id, player_name, provider, nominal_amount, channel, transfer_content)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [id, playerName, paymentAdapter.id, nominalAmount, channel, transferContent]
     );
     const checkout = await paymentAdapter.createPayment({
       transactionId: id,
       playerName,
       nominalAmount,
       currency: process.env.SERVER_CURRENCY || "VND",
-      returnUrl: process.env.PAYMENT_RETURN_URL || null
+      returnUrl: process.env.PAYMENT_RETURN_URL || null,
+      transferContent
     });
     if (!checkout || typeof checkout.checkoutUrl !== "string" ||
         !checkout.checkoutUrl.startsWith("https://")) {
@@ -200,7 +204,12 @@ app.post("/api/v1/topups", async (req, res, next) => {
       "UPDATE topups SET payment_url = $2, provider_reference = $3 WHERE id = $1",
       [id, checkout.checkoutUrl, checkout.providerReference || null]
     );
-    res.status(201).json({ id, checkout_url: checkout.checkoutUrl, status: "pending" });
+    res.status(201).json({
+      id,
+      checkout_url: checkout.checkoutUrl,
+      payment_details: checkout.paymentDetails || null,
+      status: "pending"
+    });
   } catch (error) {
     await pool.query("UPDATE topups SET status = 'failed' WHERE id = $1 AND status = 'pending'", [id]).catch(() => {});
     next(error);
@@ -217,6 +226,14 @@ app.post("/api/v1/providers/:provider/webhook", async (req, res, next) => {
     if (verified !== true) return res.status(401).json({ error: "invalid_provider_signature" });
 
     const event = await paymentAdapter.parseWebhook(context);
+    if (event?.transferContent && !event.transactionId) {
+      const matched = await pool.query(
+        "SELECT id FROM topups WHERE transfer_content = $1 AND provider = $2 LIMIT 1",
+        [event.transferContent, paymentAdapter.id]
+      );
+      if (!matched.rowCount) return res.status(404).json({ error: "transfer_reference_not_found" });
+      event.transactionId = matched.rows[0].id;
+    }
     const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     if (!event || !uuidPattern.test(String(event.transactionId || "")) ||
         !["confirmed", "failed"].includes(event.status)) {
