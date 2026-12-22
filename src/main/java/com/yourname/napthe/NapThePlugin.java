@@ -22,8 +22,21 @@ public class NapThePlugin extends JavaPlugin {
         saveDefaultConfig();
         saveResource("napthe.html", false);
         this.db = new DatabaseManager();
-        this.db.connect(this);
-        
+        try {
+            this.db.connect(this);
+        } catch (RuntimeException ex) {
+            getLogger().severe("NapThe database initialization failed (" + ex.getClass().getSimpleName()
+                    + "). Disabling plugin to avoid running without persistent storage.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        if (getCommand("napthe") == null) {
+            getLogger().severe("Required command 'napthe' is missing from plugin.yml. Disabling plugin.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
         this.provider = new DisabledCardProvider();
         this.cardManager = new CardManager(this);
         this.guiManager = new GuiManager(this);
@@ -42,6 +55,7 @@ public class NapThePlugin extends JavaPlugin {
     public void onDisable() {
         if (webManager != null) webManager.stop();
         if (backendBridge != null) backendBridge.stop();
+        if (db != null) db.close();
     }
 
     public CardProvider getProvider() { return provider; }
