@@ -78,12 +78,32 @@ topupForm.addEventListener("submit", async (event) => {
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || "Không thể tạo giao dịch.");
     topupResult.replaceChildren();
-    const link = element("a", "checkout-link", "Mở trang thanh toán");
-    link.href = data.checkout_url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    topupResult.append(link);
-    topupResult.append(element("span", "muted", " · Mã giao dịch: " + data.id));
+    if (data.payment_details?.qr_url || data.payment_details?.qrUrl) {
+      const details = data.payment_details;
+      const qrUrl = details.qr_url || details.qrUrl;
+      const paymentBox = element("div", "payment-details");
+      const qr = element("img", "payment-qr");
+      qr.src = qrUrl;
+      qr.alt = "Mã QR chuyển khoản Techcombank";
+      qr.loading = "lazy";
+      paymentBox.append(qr);
+      const info = element("div", "payment-info");
+      info.append(element("strong", "", details.bank_name || details.bankName || "Techcombank"));
+      info.append(element("p", "muted", "Chủ tài khoản: " + (details.account_name || details.accountName || "")));
+      info.append(element("p", "muted", "Số tài khoản: " + (details.account_number || details.accountNumber || "")));
+      info.append(element("p", "muted", "Số tiền: " + Number(details.amount).toLocaleString("vi-VN") + " VND"));
+      info.append(element("p", "muted", "Nội dung chuyển khoản: " + (details.transfer_content || details.transferContent || "")));
+      info.append(element("p", "payment-warning", "Chuyển đúng số tiền và nội dung. Hệ thống chỉ cộng xu sau khi nhận được xác nhận giao dịch hợp lệ."));
+      paymentBox.append(info);
+      topupResult.append(paymentBox);
+    } else {
+      const link = element("a", "checkout-link", "Mở trang thanh toán");
+      link.href = data.checkout_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      topupResult.append(link);
+    }
+    topupResult.append(element("p", "muted", "Mã giao dịch NapThe: " + data.id));
   } catch (error) {
     topupResult.textContent = error.message || "Có lỗi xảy ra.";
   } finally {
