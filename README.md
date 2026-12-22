@@ -9,8 +9,11 @@ Plugin nạp tiền cho Minecraft server (Spigot/Paper), theo mô hình **NapThe
 - Không khóa vào TheSieuToc hoặc một dịch vụ gạch thẻ cụ thể.
 - Chủ server tự chọn cổng gạch thẻ/thanh toán có API tạo giao dịch và callback máy chủ có thể xác minh.
 - Backend nạp adapter riêng do chủ server cài đặt, giữ API key/secret trong biến môi trường.
-- Website chỉ gửi tên nhân vật và mệnh giá, sau đó chuyển người chơi sang trang checkout HTTPS của nhà cung cấp.
-- Chỉ callback đã xác minh chữ ký mới có thể xác nhận giao dịch và đưa thưởng vào hàng đợi plugin.
+- Website hỗ trợ luồng chuyển khoản VietQR Techcombank (TCB) qua adapter SePay đi kèm.
+- Mỗi giao dịch có nội dung chuyển khoản riêng; backend chỉ xác nhận khi webhook SePay đã xác thực khớp tài khoản nhận, mã giao dịch và đúng số tiền.
+- Website chỉ hiển thị QR và hướng dẫn chuyển khoản; không tự xác nhận từ thao tác phía trình duyệt.
+- API key SePay và thông tin tài khoản nhận tiền phải đặt trong biến môi trường riêng của backend, không commit vào Git.
+- Chỉ callback đã xác minh mới có thể xác nhận giao dịch và đưa thưởng vào hàng đợi plugin.
 - Provider không có API/callback xác minh được sẽ cần adapter riêng được đánh giá bảo mật, hoặc không được hỗ trợ.
 
 ## Tính năng nền tảng
@@ -26,7 +29,7 @@ Plugin nạp tiền cho Minecraft server (Spigot/Paper), theo mô hình **NapThe
 1. Tải plugin từ [Releases](https://github.com/AnNgTv/NapThe/releases).
 2. Đặt JAR vào thư mục `plugins`, khởi động server.
 3. Cài backend trong thư mục `backend` theo [hướng dẫn backend](backend/README.md).
-4. Cài adapter cho cổng thanh toán bạn chọn theo [hướng dẫn provider adapters](backend/providers/README.md).
+4. Cấu hình Techcombank + SePay theo [hướng dẫn provider adapters](backend/providers/README.md), hoặc cài adapter khác nếu dùng nhà cung cấp khác.
 5. Cấu hình `backend.enabled`, URL và token riêng trong `plugins/NapThe/config.yml`.
 
 ## Lệnh
