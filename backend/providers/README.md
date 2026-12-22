@@ -16,8 +16,41 @@ A module must export a default object with:
 - `parseWebhook({ rawBody, headers, query })` maps the verified event to
   `{ transactionId, providerTransactionId, status, creditedAmount }`.
 
-Copy `example.adapter.js` and implement it against the provider's official
-API and webhook documentation. Configure the backend environment variable:
+## Techcombank + SePay bank transfer
+
+NapThe includes `sepay.adapter.js` for Techcombank (TCB) VietQR transfers.
+The adapter creates a unique transfer reference for each pending top-up and
+only confirms a top-up after an authenticated SePay webhook matches the
+recipient account, transfer reference, and exact expected amount.
+
+Set these values in the backend host's private environment (not in Git):
+
+```env
+PAYMENT_ADAPTER_MODULE=./providers/sepay.adapter.js
+BANK_CODE=TCB
+BANK_ACCOUNT_NUMBER=your_Techcombank_account_number
+BANK_ACCOUNT_NAME=verified_account_holder_name
+SEPAY_WEBHOOK_API_KEY=your_SePay_webhook_API_key
+```
+
+In the SePay dashboard, create a webhook with:
+- URL: `https://YOUR_DOMAIN/api/v1/providers/sepay/webhook`
+- Transaction type: incoming transfers only.
+- Account filter: the same Techcombank account configured above.
+- Authentication: API Key, using the exact key stored in `SEPAY_WEBHOOK_API_KEY`.
+- Content type: JSON.
+
+The generated QR contains the amount and a unique `NAP...` transfer reference.
+Do not edit or remove that reference when making the transfer. The backend
+ignores outgoing transfers, other recipient accounts, unmatched references,
+and amounts that do not exactly match the pending top-up.
+
+The adapter currently uses SePay's API Key webhook authentication. Keep the
+webhook key private and rotate it if it is exposed. SePay's HMAC-SHA256 option
+is stronger and can be added as a future adapter enhancement.
+
+Copy `example.adapter.js` only when implementing another provider against its
+official API and webhook documentation. Configure the backend environment variable:
 
 ```env
 PAYMENT_ADAPTER_MODULE=./providers/my-provider.adapter.js
